@@ -49,13 +49,24 @@ first time again.
    - Lets you pick: **CRT Lottes**, **CRT Aperture**, **CRT Hyllian**, just the TV frame with no shader, or disable everything (normal Jellyfin, no frame, no shader) — with the keyboard arrows, by typing the number, or with a **gamepad's D-pad and A button** (XInput/Xbox-style) if one is connected.
    - Opens Jellyfin Media Player automatically with the configuration applied.
 
+### Turning it on and off from Jellyfin itself
+
+While a video is playing, open the player settings (gear) → **Aspect ratio**:
+
+- **force_4_3**: old TV (frame + the shader chosen in the launcher).
+- **Auto** (or anything else): normal picture.
+
+Jellyfin remembers the option for the next videos. The trade-off is losing JMP's original
+forced 4:3. Turning it off blinks for half a second.
+
 To switch shaders later, repeat step 1 (running the launcher again is safe, it doesn't duplicate anything, and it handles closing/reopening JMP for you).
 
 It's portable: you can copy the whole folder to another PC with Jellyfin Media Player installed, it doesn't depend on any particular Windows user.
 
 ## How it works (technical summary)
 
-- `mpv.conf` uses `--lavfi-complex` to composite the video inside the screen cutout of the frame PNG (`external-file` instead of the `movie=` filter, because `movie=` doesn't handle Windows drive-letter paths well — a known ffmpeg/mpv bug).
+- `assets/scripts/crt-toggle.lua` (an mpv script) watches `video-aspect-override`, the property written by the aspect ratio menu, and adds or removes the frame and shader.
+- The script uses `lavfi-complex` to composite the video inside the screen cutout of the frame PNG (`video-add` instead of the `movie=` filter, because `movie=` doesn't handle Windows drive-letter paths well — a known ffmpeg/mpv bug).
 - The screen cutout in the PNG was detected by analyzing the alpha channel with a flood-fill script: `X=109 Y=115 W=822 H=615` on a `1275x832` image.
 - The compositing order is black → video → frame **on top**. Because the PNG's cutout is genuinely transparent, the video shows through it and the tube's rounded corners clip the picture. The video is drawn a few pixels larger than the cutout so no seam is visible.
 - Each GLSL shader was modified to confine the CRT effect (curvature, scanlines, mask) to that rectangle only — outside of it, the pixel passes through unprocessed, so the effect isn't applied to the TV's plastic casing.

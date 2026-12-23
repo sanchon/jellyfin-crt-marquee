@@ -161,10 +161,11 @@ if ($running) {
 }
 
 # 2) Crear carpetas de destino y copiar assets
-New-Item -ItemType Directory -Force -Path $jmpConfig, "$jmpConfig\shaders", "$jmpConfig\images" | Out-Null
+New-Item -ItemType Directory -Force -Path $jmpConfig, "$jmpConfig\shaders", "$jmpConfig\images", "$jmpConfig\scripts", "$jmpConfig\script-opts" | Out-Null
 Copy-Item "$assets\shaders\*.glsl" "$jmpConfig\shaders\" -Force
 Copy-Item "$assets\images\tv_frame.png" "$jmpConfig\images\tv_frame.png" -Force
-Write-Host "Shaders e imagen del marco instalados en: $jmpConfig" -ForegroundColor Green
+Copy-Item "$assets\scripts\crt-toggle.lua" "$jmpConfig\scripts\crt-toggle.lua" -Force
+Write-Host "Shaders, script e imagen del marco instalados en: $jmpConfig" -ForegroundColor Green
 
 # 3) Activar useOpenGL en jellyfinmediaplayer.conf (necesario o el shader se ve en pantalla negra)
 $jsonPath = Join-Path $jmpConfig "jellyfinmediaplayer.conf"
@@ -203,36 +204,28 @@ if (-not $options.Contains($choice)) {
 }
 $selected = $options[$choice]
 
-# 5) Generar mpv.conf (marco de TV + shader elegido, o vacio si se desactivo todo)
+# 5) Guardar la eleccion. El marco y el shader los pone scripts\crt-toggle.lua segun
+#    "Relacion de aspecto" en el reproductor: force_4_3 = tele antigua, resto = normal.
+#    Aqui solo se elige el shader y con que opcion arranca JMP.
+$mpvConfContent = @"
+# Generado por el instalador de shader CRT (JellyfinCRT-Installer).
+# El marco de TV y el shader los activa scripts/crt-toggle.lua, no este fichero:
+# en el reproductor, rueda de ajustes > Relacion de aspecto > force_4_3 (Auto lo quita).
+"@
+Set-Content -Path (Join-Path $jmpConfig "mpv.conf") -Value $mpvConfContent -Encoding ascii
+
 if ($selected.Marquee) {
-    $tvBezelPath = Join-Path $jmpConfig "images\tv_frame.png"
-    $glslLine = if ($selected.File) { "glsl-shaders=`"~~/shaders/$($selected.File)`"" } else { "# glsl-shaders desactivado (sin efecto CRT)" }
-
-    $mpvConfContent = @"
-# Generado por el instalador de shader CRT (JellyfinCRT-Installer).
-# Marquee de TV CRT: inserta el video dentro del hueco de pantalla de tv_frame.png (1275x832),
-# rellenando el area y dejando barras negras si el aspecto no coincide.
-# Se usa --external-file en vez de movie=... dentro del grafo porque el filtro movie
-# no soporta bien rutas de Windows con letra de unidad (bug conocido de ffmpeg/mpv).
-external-file="$tvBezelPath"
-# Orden de composicion: negro -> video -> marco ENCIMA. El PNG del marco tiene el hueco
-# de pantalla realmente transparente, asi que el video asoma por el y las esquinas
-# redondeadas del tubo recortan la imagen. El video se dibuja 826x618 en 108,114: un par
-# de pixeles mas grande que el hueco (109,115 822x615) para que no quede junta visible.
-lavfi-complex=[vid1]scale=826:618:force_original_aspect_ratio=decrease,pad=826:618:(ow-iw)/2:(oh-ih)/2:color=black[v];color=c=black:s=1275x832[bg];[bg][v]overlay=108:114[conVideo];[conVideo][vid2]overlay=0:0,format=yuv420p[vo]
-
-# Shader CRT activo (confinado al hueco de pantalla del marco)
-$glslLine
-"@
-} else {
-    $mpvConfContent = @"
-# Generado por el instalador de shader CRT (JellyfinCRT-Installer).
-# Todo desactivado: sin marco de TV, sin shader CRT. Jellyfin Media Player
-# reproduce normal. Vuelve a correr el launcher para reactivarlo.
-"@
+    # ascii y no utf8: el BOM de PowerShell 5.1 estropearia la primera linea
+    Set-Content -Path (Join-Path $jmpConfig "script-opts\crt-toggle.conf") -Value "shader=$($selected.File)" -Encoding ascii
 }
-
-Set-Content -Path (Join-Path $jmpConfig "mpv.conf") -Value $mpvConfContent -Encoding utf8
+if (Test-Path $jsonPath) {
+    $json = Get-Content $jsonPath -Raw | ConvertFrom-Json
+    if ($json.sections.video) {
+        $aspect = if ($selected.Marquee) { "force_4_3" } else { "normal" }
+        $json.sections.video | Add-Member -NotePropertyName aspect -NotePropertyValue $aspect -Force
+        ($json | ConvertTo-Json -Depth 10) | Set-Content -Path $jsonPath -Encoding utf8
+    }
+}
 
 # input.conf: dejamos la nota de que los atajos no funcionan en JMP
 $inputConfContent = @"

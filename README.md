@@ -48,17 +48,28 @@ primera vez.
    - Te deja elegir: **CRT Lottes**, **CRT Aperture**, **CRT Hyllian**, solo el marco de TV sin shader, o desactivar todo (Jellyfin normal, sin marco ni shader) — con las flechas del teclado, escribiendo el número, o con el **D-pad y el botón A de un mando** (XInput/Xbox) si tienes uno conectado.
    - Abre Jellyfin Media Player automáticamente con la configuración aplicada.
 
+### Ponerlo y quitarlo desde el propio Jellyfin
+
+Con un vídeo en marcha, rueda de ajustes del reproductor → **Relación de aspecto**:
+
+- **force_4_3**: tele antigua (marco + shader elegido en el launcher).
+- **Auto** (o cualquier otra): imagen normal.
+
+Jellyfin recuerda la opción para los vídeos siguientes. A cambio se pierde el 4:3 forzado
+original de JMP. Al quitarlo hay un parpadeo de medio segundo.
+
 Para cambiar de shader más adelante, repite el paso 1 (correr el launcher de nuevo es seguro, no duplica nada, y se encarga de cerrar/reabrir JMP).
 
 Es portable: puedes copiar toda la carpeta a otro PC con Jellyfin Media Player instalado, no depende de ningún usuario de Windows en particular.
 
 ## Cómo funciona (resumen técnico)
 
-- `mpv.conf` usa `--lavfi-complex` para componer el vídeo dentro del hueco de pantalla del PNG del marco (`external-file` en vez del filtro `movie=`, porque `movie=` no soporta bien rutas de Windows con letra de unidad — bug conocido de ffmpeg/mpv).
+- `assets/scripts/crt-toggle.lua` (script de mpv) observa `video-aspect-override`, la propiedad que escribe el menú de relación de aspecto, y pone o quita el marco y el shader.
+- El script usa `lavfi-complex` para componer el vídeo dentro del hueco de pantalla del PNG del marco (`video-add` en vez del filtro `movie=`, porque `movie=` no soporta bien rutas de Windows con letra de unidad — bug conocido de ffmpeg/mpv).
 - El hueco de pantalla del PNG se detectó analizando el canal alfa con un script de flood-fill: `X=109 Y=115 W=822 H=615` sobre una imagen de `1275x832`.
 - El orden de composición es negro → vídeo → marco **encima**. Como el hueco del PNG es realmente transparente, el vídeo asoma por él y las esquinas redondeadas del tubo recortan la imagen. El vídeo se dibuja unos píxeles más grande que el hueco para que no quede junta visible.
 - Cada shader GLSL fue modificado para confinar el efecto CRT (curvatura, scanlines, máscara) solo a ese rectángulo — fuera de él, el píxel pasa sin procesar, para no aplicar el efecto sobre la carcasa/plástico de la TV.
-- Jellyfin Media Player **no** permite cambiar de shader en caliente con atajos de teclado: su capa de interfaz (`inputmaps/*.json`) intercepta todas las teclas antes de que lleguen a mpv. Por eso el cambio de shader se hace reinstalando/reconfigurando, no con una tecla dentro de la app.
+- Jellyfin Media Player **no** permite cambiar de shader en caliente con atajos de teclado: su capa de interfaz (`inputmaps/*.json`) intercepta todas las teclas antes de que lleguen a mpv. Por eso el filtro se activa desde el menú de relación de aspecto, y el cambio de shader se hace reinstalando/reconfigurando, no con una tecla dentro de la app.
 
 ## Pruebas
 
